@@ -1,0 +1,45 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NammaFix</title>
+<style>
+body{font-family:system-ui;background:#0f172a;color:#e2e8f0;margin:0}
+header{background:linear-gradient(90deg,#f59e0b,#dc2626);padding:24px;text-align:center}
+header h1{margin:0;font-size:2rem}.w{max-width:850px;margin:auto;padding:16px}
+.card{background:#1e293b;border-radius:12px;padding:16px;margin:14px 0}
+textarea,input{width:100%;padding:10px;border-radius:8px;border:0;margin:6px 0;box-sizing:border-box;font-size:1rem}
+button{background:#f59e0b;border:0;padding:10px 16px;border-radius:8px;font-weight:700;cursor:pointer;margin:4px 4px 4px 0}
+#mic.on{background:#ef4444;color:#fff}
+.tag{display:inline-block;padding:2px 10px;border-radius:99px;background:#334155;font-size:.8rem;margin-right:6px}
+.st{background:#16a34a}pre{white-space:pre-wrap;background:#0f172a;padding:10px;border-radius:8px;font-size:.85rem}
+.steps span{font-size:.75rem;padding:3px 8px;background:#334155;border-radius:6px;margin-right:4px}
+.steps .done{background:#16a34a}
+</style></head><body>
+<header><h1>&#x1F6E0; NammaFix</h1><p>Speak in Kannada / Kanglish. We file the complaint.</p></header>
+<div class="w">
+<div class="card">
+<button id="mic">&#x1F3A4; Speak (&#x0C95;&#x0CA8;&#x0CCD;&#x0CA8;&#x0CA1;)</button><button id="gps">&#x1F4CD; Use my location</button>
+<textarea id="text" rows="3" placeholder="e.g. &#x0CA8;&#x0CAE;&#x0CCD;&#x0CAE; road alli tumba potholes ide"></textarea>
+<input id="loc" placeholder="Locality (optional) e.g. Jayanagar 4th Block">
+<button id="go">Submit Complaint</button><div id="msg"></div>
+</div>
+<h2>Tracked Complaints</h2><div id="list"></div></div>
+<script>
+let lat=null,lng=null;const $=i=>document.getElementById(i);
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+$('mic').onclick=()=>{if(!SR)return alert('Use Chrome for voice');const r=new SR();r.lang='kn-IN';r.interimResults=false;
+$('mic').classList.add('on');r.onresult=e=>$('text').value=e.results[0][0].transcript;
+r.onend=()=>$('mic').classList.remove('on');r.start();};
+$('gps').onclick=()=>navigator.geolocation.getCurrentPosition(p=>{lat=p.coords.latitude;lng=p.coords.longitude;$('gps').textContent='Location captured'});
+$('go').onclick=async()=>{const t=$('text').value.trim();if(!t)return;
+const r=await(await fetch('/api/complaint',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:t,locality:$('loc').value,lat,lng})})).json();
+$('msg').innerHTML=r.grouped?`Grouped with an existing ${r.category} complaint nearby (now ${r.count} residents)`:`Filed under ${r.category}`;
+$('text').value='';load();};
+const S=['Submitted','Under Review','In Progress','Resolved'];
+async function setS(i,s){await fetch('/api/status/'+i,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:s})});load();}
+async function load(){const d=await(await fetch('/api/complaints')).json();
+$('list').innerHTML=d.map(c=>`<div class="card"><span class="tag">#${c.id}</span><span class="tag">${c.category}</span>
+<span class="tag">${c.locality}</span><span class="tag">${c.count} reported</span><span class="tag st">${c.status}</span>
+<div class="steps" style="margin:10px 0">${S.map((s,i)=>`<span class="${i<=S.indexOf(c.status)?'done':''}">${s}</span>`).join('')}</div>
+<details><summary>Formal complaint</summary><pre>${c.formal}</pre></details>
+<small>Admin demo: </small>${S.map(s=>`<button onclick="setS(${c.id},'${s}')">${s}</button>`).join('')}</div>`).join('')||'<p>No complaints yet.</p>';}
+load();
+</script></body></html>
